@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<!--
+  The Slop Detector — built by Md. Muntaha Islam
+  https://www.linkedin.com/in/muntaha-islam0019/
+
+  Detection logic adapted from the "stop-slop" skill by Hardik Pandya (https://hvpandya.com).
+  Used and distributed under the MIT License, reproduced below as required.
+
+  MIT License
+  Copyright (c) 2025 Hardik Pandya (stop-slop detection rules)
+  Copyright (c) 2025 Md. Muntaha Islam (The Slop Detector application)
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Slop Detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3ece0;
+    --paper-deep: #ebe2d3;
+    --ink: #211c16;
+    --ink-soft: #4a4138;
+    --pencil-red: #c0362c;
+    --pencil-red-soft: #d97b72;
+    --pencil-blue: #4a6c8c;
+    --margin: #cf5448;
+    --rule: #cdbfa8;
+    --good: #5a7d4f;
+    --gold: #b8862a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { -webkit-font-smoothing: antialiased; }
+
+  body {
+    background: var(--paper);
+    background-image:
+      radial-gradient(circle at 18% 30%, rgba(0,0,0,0.025) 0%, transparent 45%),
+      radial-gradient(circle at 82% 70%, rgba(0,0,0,0.03) 0%, transparent 50%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    color: var(--ink);
+    font-family: 'Newsreader', Georgia, serif;
+    line-height: 1.5;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  .sheet {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 40px 28px 80px;
+  }
+
+  /* ---- Masthead ---- */
+  header {
+    border-bottom: 3px double var(--ink);
+    padding-bottom: 18px;
+    margin-bottom: 6px;
+    position: relative;
+  }
+  .kicker {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--pencil-red);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: clamp(40px, 9vw, 84px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    margin: 10px 0 6px;
+    font-variation-settings: "opsz" 144;
+  }
+  h1 .mark {
+    color: var(--pencil-red);
+    position: relative;
+  }
+  .dek {
+    font-family: 'Newsreader', serif;
+    font-style: italic;
+    font-size: clamp(16px, 2.4vw, 21px);
+    color: var(--ink-soft);
+    max-width: 620px;
+  }
+  .byline {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--ink-soft);
+    margin-top: 10px;
+    letter-spacing: 0.04em;
+  }
+  .byline a { color: var(--pencil-blue); }
+
+  /* ---- Layout ---- */
+  .columns {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 34px;
+    margin-top: 32px;
+  }
+  @media (min-width: 880px) {
+    .columns { grid-template-columns: 1.05fr 0.95fr; gap: 44px; }
+  }
+
+  .panel-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .panel-label b { color: var(--pencil-red); font-weight: 700; }
+
+  /* ---- Editor ---- */
+  .editor-wrap {
+    position: relative;
+    background: rgba(255,255,255,0.35);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--margin);
+    box-shadow: 2px 3px 0 rgba(0,0,0,0.06);
+  }
+  textarea {
+    width: 100%;
+    min-height: 320px;
+    border: none;
+    background: transparent;
+    resize: vertical;
+    padding: 22px 22px 22px 26px;
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 18px;
+    line-height: 1.62;
+    color: var(--ink);
+    outline: none;
+  }
+  textarea::placeholder { color: #a99f8d; font-style: italic; }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    align-items: center;
+  }
+  button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 9px 14px;
+    border: 1.5px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  button:hover { background: var(--ink); color: var(--paper); transform: translate(-1px,-1px); box-shadow: 2px 2px 0 var(--pencil-red); }
+  button.primary { background: var(--pencil-red); color: #fff; border-color: var(--pencil-red); }
+  button.primary:hover { background: #a32a21; box-shadow: 2px 2px 0 var(--ink); }
+  .counts {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .counts b { color: var(--pencil-red); }
+
+  /* ---- Verdict / Score ---- */
+  .verdict {
+    border: 2px solid var(--ink);
+    padding: 18px 20px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: rgba(255,255,255,0.3);
+  }
+  .score-num {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: 58px;
+    line-height: 0.9;
+    font-variation-settings: "opsz" 144;
+  }
+  .score-num span { font-size: 24px; color: var(--ink-soft); }
+  .verdict-text { flex: 1; }
+  .verdict-stamp {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 3px 0;
+  }
+  .stamp-revise { color: var(--pencil-red); }
+  .stamp-clean { color: var(--good); }
+  .stamp-pristine { color: var(--gold); }
+  .verdict-sub { font-style: italic; font-size: 14.5px; color: var(--ink-soft); margin-top: 2px; }
+
+  /* ---- Dimension bars ---- */
+  .dims { display: flex; flex-direction: column; gap: 11px; margin-bottom: 28px; }
+  .dim { display: grid; grid-template-columns: 96px 1fr 30px; align-items: center; gap: 12px; }
+  .dim-name { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+  .bar-track { height: 9px; background: var(--paper-deep); border: 1px solid var(--rule); position: relative; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0; background: var(--ink); transition: width 0.5s cubic-bezier(.2,.7,.2,1); }
+  .bar-fill.low { background: var(--pencil-red); }
+  .bar-fill.mid { background: var(--gold); }
+  .bar-fill.high { background: var(--good); }
+  .dim-score { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; text-align: right; }
+
+  /* ---- Marked-up output ---- */
+  .marked {
+    background: rgba(255,255,255,0.4);
+    border: 1px solid var(--rule);
+    padding: 22px 24px;
+    font-size: 18px;
+    line-height: 1.75;
+    min-height: 90px;
+    margin-bottom: 22px;
+  }
+  .marked .empty { color: #a99f8d; font-style: italic; font-size: 16px; }
+  mark {
+    background: transparent;
+    color: inherit;
+    padding-bottom: 1px;
+    cursor: help;
+    position: relative;
+  }
+  mark.cut { text-decoration: underline wavy var(--pencil-red); text-decoration-thickness: 1.5px; text-underline-offset: 3px; color: var(--pencil-red); }
+  mark.consider { text-decoration: underline dotted var(--pencil-blue); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  mark:hover { background: rgba(192,54,44,0.1); }
+  mark .tip {
+    visibility: hidden;
+    opacity: 0;
+    position: absolute;
+    bottom: 130%;
+    left: 0;
+    z-index: 5;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    padding: 7px 9px;
+    width: max-content;
+    max-width: 240px;
+    white-space: normal;
+    text-decoration: none;
+    transition: opacity 0.12s;
+    pointer-events: none;
+  }
+  mark .tip b { color: var(--pencil-red-soft); display: block; margin-bottom: 2px; letter-spacing: 0.08em; }
+  mark:hover .tip { visibility: visible; opacity: 1; }
+
+  /* ---- Findings ledger ---- */
+  .ledger { display: flex; flex-direction: column; gap: 0; }
+  .finding {
+    border-top: 1px solid var(--rule);
+    padding: 11px 0;
+    display: grid;
+    grid-template-columns: 26px 1fr auto;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .finding:last-child { border-bottom: 1px solid var(--rule); }
+  .f-tick { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; }
+  .f-tick.cut { color: var(--pencil-red); }
+  .f-tick.consider { color: var(--pencil-blue); }
+  .f-body .f-cat { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+  .f-body .f-fix { font-size: 14.5px; font-style: italic; color: var(--ink-soft); margin-top: 1px; }
+  .f-body .f-eg { font-size: 13px; color: var(--pencil-red); margin-top: 3px; font-family: 'JetBrains Mono', monospace; }
+  .f-count { font-family: 'Fraunces', serif; font-weight: 900; font-size: 22px; color: var(--ink); }
+  .all-clear { padding: 30px 4px; text-align: center; font-style: italic; color: var(--good); font-size: 17px; }
+  .all-clear .big { font-family: 'Fraunces', serif; font-weight: 900; font-size: 30px; font-style: normal; display: block; color: var(--gold); margin-bottom: 4px; }
+
+  footer {
+    margin-top: 54px;
+    border-top: 1px solid var(--rule);
+    padding-top: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .foot-credit {
+    width: 100%;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    text-align: center;
+    color: var(--ink-soft);
+    line-height: 1.7;
+  }
+  .foot-credit a { color: var(--pencil-blue); }
+  .foot-credit .name { color: var(--ink); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div class="kicker">
+      <span>Copy Desk &middot; Manuscript Review</span>
+      <span id="dateline"></span>
+    </div>
+    <h1>The Slop<br><span class="mark">Detector</span></h1>
+    <p class="dek">Paste your prose. Every limp adverb, telegraphed contrast, and inanimate object pretending to have a pulse gets the red pencil.</p>
+  </header>
+
+  <div class="columns">
+    <!-- LEFT: input -->
+    <section>
+      <div class="panel-label"><span>The Manuscript</span><span>edit freely</span></div>
+      <div class="editor-wrap">
+        <textarea id="input" spellcheck="false" placeholder="Type or paste here..."></textarea>
+      </div>
+      <div class="controls">
+        <button class="primary" id="sampleBtn">Load a slop sample</button>
+        <button id="clearBtn">Clear</button>
+        <span class="counts"><b id="wordCount">0</b> words &middot; <b id="flagCount">0</b> flags</span>
+      </div>
+
+      <div class="panel-label" style="margin-top:34px;"><span>Marked Up</span><span>hover a mark</span></div>
+      <div class="marked" id="marked"><span class="empty">Your text appears here, ink and all.</span></div>
+    </section>
+
+    <!-- RIGHT: scorecard + ledger -->
+    <section>
+      <div class="panel-label"><span>The Verdict</span><span>threshold 35 / 50</span></div>
+      <div class="verdict">
+        <div class="score-num"><span id="totalScore">50</span><span>/50</span></div>
+        <div class="verdict-text">
+          <div class="verdict-stamp stamp-clean" id="stamp">AWAITING COPY</div>
+          <div class="verdict-sub" id="stampSub">Drop some words in to begin.</div>
+        </div>
+      </div>
+
+      <div class="dims" id="dims"></div>
+
+      <div class="panel-label"><span>The Ledger</span><span id="ledgerCount"></span></div>
+      <div class="ledger" id="ledger"></div>
+    </section>
+  </div>
+
+  <footer>
+    <span>RED WAVY = cut it &nbsp;//&nbsp; BLUE DOTTED = look again</span>
+    <span>All analysis runs in your browser. Nothing leaves the page.</span>
+    <div class="foot-credit">
+      Built by <a class="name" href="https://www.linkedin.com/in/muntaha-islam0019/">Md. Muntaha Islam</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- detector config (built from the stop-slop reference files) ----------
+  // dim keys: directness, rhythm, trust, authenticity, density
+  const CATS = [
+    { id:'throat', label:'Throat-clearing', sev:'cut', dim:'directness',
+      fix:'Cut the runway. State the point.',
+      phrases:["here's the thing","here's what","here's why","here's this","here's that","the uncomfortable truth is","it turns out","let me be clear","the truth is","i'll say it again","i'm going to be honest","can we talk about","here's the problem"] },
+
+    { id:'emphasis', label:'Empty emphasis', sev:'cut', dim:'trust',
+      fix:'The reader heard you the first time.',
+      phrases:["let that sink in","this matters because","make no mistake","here's why that matters","full stop","period."] },
+
+    { id:'jargon', label:'Business jargon', sev:'cut', dim:'authenticity',
+      fix:'Say it in plain words a person would use.',
+      phrases:["lean into","game-changer","game changer","double down","deep dive","take a step back","moving forward","circle back","on the same page","at the end of the day","when it comes to","in a world where","at its core","it's worth noting","the reality is"] },
+
+    { id:'adverb', label:'Adverb crutch', sev:'cut', dim:'density',
+      fix:'Delete it. The verb already carries the weight.',
+      words:["really","just","literally","genuinely","honestly","simply","actually","deeply","truly","fundamentally","inherently","inevitably","interestingly","importantly","crucially","clearly","obviously","basically","essentially","certainly","definitely","absolutely","completely","totally","extremely","incredibly","particularly","especially","ultimately","increasingly","arguably","notably"] },
+
+    { id:'meta', label:'Meta-commentary', sev:'cut', dim:'directness',
+      fix:'Let the writing move. Stop narrating it.',
+      phrases:["plot twist","spoiler:","let me walk you through","in this section","as we'll see","i want to explore","the rest of this","you already know this"] },
+
+    { id:'vague', label:'Vague declarative', sev:'cut', dim:'directness',
+      fix:'Name the specific thing, or cut the sentence.',
+      phrases:["the reasons are structural","the implications are significant","the stakes are high","the consequences are real","this is the deepest problem","this matters a great deal"] },
+
+    { id:'rhetoric', label:'Rhetorical setup', sev:'cut', dim:'trust',
+      fix:'Make the point. Trust them to follow.',
+      phrases:["here's what i mean","think about it","and that's okay","what if i told you"] },
+
+    { id:'agency', label:'False agency', sev:'cut', dim:'authenticity',
+      fix:'Things do not act. Name the person who does.',
+      phrases:["the data tells us","the data shows us","the market rewards","the decision emerges","the culture shifts","the conversation moves","the complaint becomes"] },
+
+    // regex-based
+    { id:'emdash', label:'Em dash', sev:'cut', dim:'rhythm',
+      fix:'Swap for a comma or a full stop.',
+      regex:/\u2014/g },
+
+    { id:'binary', label:'Binary contrast', sev:'cut', dim:'authenticity',
+      fix:'Drop the negation. State Y directly.',
+      regex:/\b(not just\b[^.!?]{1,40}\bbut\b|isn'?t\b[^.!?]{1,40}\bit'?s\b|it'?s not\b[^.!?]{1,40}\bit'?s\b|the answer isn'?t\b|the question isn'?t\b|not because\b[^.!?]{1,40}\bbecause\b)/gi },
+
+    { id:'passive', label:'Possible passive', sev:'consider', dim:'directness',
+      fix:'Find the actor. Put them up front.',
+      regex:/\b(was|were|is|are|been|being|be)\s+(\w+ed|made|done|created|given|taken|seen|known|shown|held|reached|built|written|chosen|driven)\b/gi },
+
+    { id:'wh', label:'Wh- sentence opener', sev:'consider', dim:'rhythm',
+      fix:'Lead with the subject, not the question word.',
+      regex:/(^|[.!?]\s+|\n\s*)(What|When|Where|Which|Who|Why|How)\b/g },
+
+    { id:'extreme', label:'Lazy extreme', sev:'consider', dim:'trust',
+      fix:'Sweeping claim. Swap for a specific.',
+      words:["every","always","never","everyone","everybody","nobody","everything","none"] },
+
+    { id:'triple', label:'Three-item list', sev:'consider', dim:'rhythm',
+      fix:'Two items hit harder than three.',
+      regex:/\b[\w']+,\s+[\w']+,?\s+and\s+[\w']+/gi }
+  ];
+
+  const DIM_ORDER = [
+    ['directness','Directness'],
+    ['rhythm','Rhythm'],
+    ['trust','Trust'],
+    ['authenticity','Authenticity'],
+    ['density','Density']
+  ];
+
+  // ---------- helpers ----------
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function escapeRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+
+  // build a matcher regex for word/phrase lists
+  function listRegex(items){
+    const parts = items.map(escapeRe).map(p => {
+      // word boundary only when the token starts/ends with a word char
+      const lead = /^\w/.test(p) ? '\\b' : '';
+      const tail = /\w$/.test(p) ? '\\b' : '';
+      return lead + p + tail;
+    });
+    return new RegExp('(' + parts.join('|') + ')','gi');
+  }
+
+  // precompute regexes
+  CATS.forEach(c => {
+    if (c.words) c._re = listRegex(c.words);
+    else if (c.phrases) c._re = listRegex(c.phrases);
+    else c._re = c.regex;
+  });
+
+  function findMatches(text){
+    const hits = [];
+    CATS.forEach(c => {
+      const re = c._re; re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null){
+        // for the wh- opener, the capture group 2 is the real word; offset it
+        let start = m.index, str = m[0];
+        if (c.id === 'wh' && m[2] !== undefined){
+          const off = m[0].indexOf(m[2]);
+          start = m.index + off;
+          str = m[2];
+        }
+        hits.push({ start, end: start + str.length, str, cat: c });
+        if (m.index === re.lastIndex) re.lastIndex++; // guard against zero-length
+      }
+    });
+    // sort by position, then longer first; drop overlaps (keep first/longest)
+    hits.sort((a,b) => a.start - b.start || (b.end-b.start) - (a.end-a.start));
+    const clean = [];
+    let cursor = -1;
+    for (const h of hits){
+      if (h.start >= cursor){ clean.push(h); cursor = h.end; }
+    }
+    return clean;
+  }
+
+  function renderMarked(text, matches){
+    if (!text.trim()) return '<span class="empty">Your text appears here, ink and all.</span>';
+    let out = '', pos = 0;
+    for (const h of matches){
+      out += escapeHtml(text.slice(pos, h.start));
+      const tip = '<span class="tip"><b>'+h.cat.label+'</b>'+escapeHtml(h.cat.fix)+'</span>';
+      out += '<mark class="'+h.cat.sev+'">'+escapeHtml(text.slice(h.start, h.end))+tip+'</mark>';
+      pos = h.end;
+    }
+    out += escapeHtml(text.slice(pos));
+    return out.replace(/\n/g,'<br>');
+  }
+
+  function sentences(text){
+    return text.split(/[.!?]+(?:\s|$)/).map(s=>s.trim()).filter(Boolean);
+  }
+  function stdev(arr){
+    if (arr.length < 2) return 99;
+    const mean = arr.reduce((a,b)=>a+b,0)/arr.length;
+    const v = arr.reduce((a,b)=>a+(b-mean)*(b-mean),0)/arr.length;
+    return Math.sqrt(v);
+  }
+
+  function score(text, matches){
+    const words = (text.trim().match(/\S+/g) || []).length;
+    const dims = { directness:10, rhythm:10, trust:10, authenticity:10, density:10 };
+    const byDim = {};
+    matches.forEach(h => {
+      const pen = h.cat.sev === 'cut' ? 1.3 : 0.65;
+      dims[h.cat.dim] -= pen;
+      byDim[h.cat.dim] = (byDim[h.cat.dim]||0)+1;
+    });
+
+    // rhythm: metronomic sentence length is its own crime
+    const lens = sentences(text).map(s => (s.match(/\S+/g)||[]).length);
+    if (lens.length >= 4 && stdev(lens) < 2.8) dims.rhythm -= 2.2;
+
+    // density: overall flag concentration
+    if (words > 0){
+      const per100 = matches.length / words * 100;
+      dims.density -= Math.min(4, per100 * 0.7);
+    }
+
+    for (const k in dims) dims[k] = Math.max(1, Math.min(10, Math.round(dims[k])));
+    const total = DIM_ORDER.reduce((a,[k]) => a + dims[k], 0);
+    return { dims, total, words };
+  }
+
+  // ---------- rendering ----------
+  const $ = id => document.getElementById(id);
+  const input = $('input');
+
+  function barClass(v){ return v <= 4 ? 'low' : v <= 7 ? 'mid' : 'high'; }
+
+  function paintDims(dims){
+    $('dims').innerHTML = DIM_ORDER.map(([k,name]) => {
+      const v = dims[k];
+      return '<div class="dim"><span class="dim-name">'+name+'</span>'
+        + '<div class="bar-track"><div class="bar-fill '+barClass(v)+'" style="width:'+(v*10)+'%"></div></div>'
+        + '<span class="dim-score">'+v+'</span></div>';
+    }).join('');
+  }
+
+  function paintVerdict(total, hasCut, words){
+    $('totalScore').textContent = total;
+    const stamp = $('stamp'), sub = $('stampSub');
+    if (words === 0){
+      stamp.textContent = 'AWAITING COPY'; stamp.className='verdict-stamp stamp-clean';
+      sub.textContent = 'Drop some words in to begin.';
+    } else if (total < 35){
+      stamp.textContent = 'REVISE'; stamp.className='verdict-stamp stamp-revise';
+      sub.textContent = 'Below the line. The pencil has notes.';
+    } else if (hasCut || total < 45){
+      stamp.textContent = 'CLEAN-ISH'; stamp.className='verdict-stamp stamp-clean';
+      sub.textContent = 'Passes, but a few marks remain.';
+    } else {
+      stamp.textContent = 'PRISTINE'; stamp.className='verdict-stamp stamp-pristine';
+      sub.textContent = 'No tells found. Ship it.';
+    }
+  }
+
+  function paintLedger(matches){
+    const groups = {};
+    matches.forEach(h => {
+      const id = h.cat.id;
+      if (!groups[id]) groups[id] = { cat:h.cat, count:0, egs:[] };
+      groups[id].count++;
+      if (groups[id].egs.length < 3 && h.str.trim()) groups[id].egs.push(h.str.trim());
+    });
+    const arr = Object.values(groups).sort((a,b) =>
+      (a.cat.sev===b.cat.sev ? b.count-a.count : (a.cat.sev==='cut'?-1:1)));
+
+    const ledger = $('ledger');
+    if (arr.length === 0){
+      ledger.innerHTML = '<div class="all-clear"><span class="big">Clean copy.</span>No tells caught. The red pencil stays in the drawer.</div>';
+      $('ledgerCount').textContent = '0 issues';
+      return;
+    }
+    $('ledgerCount').textContent = arr.reduce((a,g)=>a+g.count,0) + ' issues';
+    ledger.innerHTML = arr.map(g => {
+      const egs = [...new Set(g.egs)].slice(0,3).map(e => '"'+e.slice(0,28)+(e.length>28?'…':'')+'"').join('  ');
+      return '<div class="finding">'
+        + '<span class="f-tick '+g.cat.sev+'">'+(g.cat.sev==='cut'?'\u2717':'?')+'</span>'
+        + '<div class="f-body"><div class="f-cat">'+g.cat.label+'</div>'
+        + '<div class="f-fix">'+g.cat.fix+'</div>'
+        + (egs?'<div class="f-eg">'+escapeHtml(egs)+'</div>':'')
+        + '</div>'
+        + '<span class="f-count">'+g.count+'</span></div>';
+    }).join('');
+  }
+
+  function analyze(){
+    const text = input.value;
+    const matches = findMatches(text);
+    const s = score(text, matches);
+    const hasCut = matches.some(m => m.cat.sev === 'cut');
+
+    $('marked').innerHTML = renderMarked(text, matches);
+    $('wordCount').textContent = s.words;
+    $('flagCount').textContent = matches.length;
+    paintDims(s.dims);
+    paintVerdict(s.total, hasCut, s.words);
+    paintLedger(matches);
+  }
+
+  // debounce on type
+  let t;
+  input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(analyze, 220); });
+
+  // ---------- sample ----------
+  const SAMPLE = "Here's the thing: building a great team isn't about talent. It's about trust. Let that sink in.\n\nIt turns out that in today's fast-paced landscape, we really need to lean into discomfort and double down on what actually matters. The data tells us that the best teams optimize for learning, speed, and clarity. What if I told you the answer isn't more meetings? Think about it.\n\nThe implications are significant. Nobody designed this culture, but the culture shifts when people genuinely commit. And that's okay.";
+
+  $('sampleBtn').addEventListener('click', () => { input.value = SAMPLE; analyze(); input.focus(); });
+  $('clearBtn').addEventListener('click', () => { input.value=''; analyze(); input.focus(); });
+
+  // dateline
+  $('dateline').textContent = new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}).toUpperCase();
+
+  // boot with sample so it works on open
+  input.value = SAMPLE;
+  analyze();
+})();
+</script>
+</body>
+</html>
